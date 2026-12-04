@@ -35,20 +35,20 @@ ci:
   state:
     prod: {}
     staging:
-      sha: c20b0b857e6fb329ed8766ac2df27b9a4b0527c0
-      version: v1.1.4-rc.3
-      committed_at: "2026-12-03T09:45:16Z"
+      sha: 7b0eaaadf31e33e40ac67c71e582e58360938e47
+      version: v0.1.0-rc.0
+      committed_at: "2026-12-04T09:33:48Z"
       committed_by: joshua-temple
       builds:
         build:
-          sha: c20b0b857e6fb329ed8766ac2df27b9a4b0527c0
-          artifact_id: app-c20b0b857e6fb329ed8766ac2df27b9a4b0527c0
+          sha: 7b0eaaadf31e33e40ac67c71e582e58360938e47
+          artifact_id: app-7b0eaaadf31e33e40ac67c71e582e58360938e47
       deploys:
         app:
-          sha: c20b0b857e6fb329ed8766ac2df27b9a4b0527c0
-          deployed_at: "2026-12-03T09:45:16Z"
+          sha: 7b0eaaadf31e33e40ac67c71e582e58360938e47
+          deployed_at: "2026-12-04T09:33:48Z"
           deployed_by: joshua-temple
         notify:
-          sha: c20b0b857e6fb329ed8766ac2df27b9a4b0527c0
-          deployed_at: "2026-12-03T09:45:16Z"
+          sha: 7b0eaaadf31e33e40ac67c71e582e58360938e47
+          deployed_at: "2026-12-04T09:33:48Z"
           deployed_by: joshua-temple
