@@ -108,10 +108,10 @@ jobs:
         with:
           fetch-depth: 0
       - name: Setup CLI
-        uses: stablekernel/cascade/.github/actions/setup-cli@v1.1.4-rc.6
+        uses: stablekernel/cascade/.github/actions/setup-cli@v1.2.0-rc.0
         with:
           token: ${{ secrets.CASCADE_STATE_TOKEN }}
-          version: v1.1.4-rc.6
+          version: v1.2.0-rc.0
       - name: Run Preflight
         id: preflight
         env:
@@ -145,10 +145,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Setup CLI
-        uses: stablekernel/cascade/.github/actions/setup-cli@v1.1.4-rc.6
+        uses: stablekernel/cascade/.github/actions/setup-cli@v1.2.0-rc.0
         with:
           token: ${{ secrets.CASCADE_STATE_TOKEN }}
-          version: v1.1.4-rc.6
+          version: v1.2.0-rc.0
       - name: Validate Promotion
         env:
           MODE: ${{ github.event.inputs.mode }}
@@ -163,6 +163,16 @@ jobs:
     name: Deploy app
     needs: [preflight, promote]
     if: ${{ github.event.inputs.dry_run != 'true' && contains(fromJSON(needs.preflight.outputs.deploys_to_run), 'app') }}
+    uses: ./.github/workflows/deploy-app.yaml
+    with:
+      environment: ${{ needs.preflight.outputs.target_env }}
+      sha: ${{ needs.preflight.outputs.source_sha }}
+      dry_run: ${{ github.event.inputs.dry_run == 'true' }}
+
+  deploy-app-retry-1:
+    name: Deploy app - Retry 1
+    needs: [preflight, deploy-app]
+    if: ${{ !cancelled() && needs.deploy-app.result == 'failure' }}
     uses: ./.github/workflows/deploy-app.yaml
     with:
       environment: ${{ needs.preflight.outputs.target_env }}
@@ -189,6 +199,16 @@ jobs:
       sha: ${{ needs.preflight.outputs.prod_sha }}
       dry_run: ${{ github.event.inputs.dry_run == 'true' }}
 
+  deploy-app-prod-retry-1:
+    name: Deploy app (prod) - Retry 1
+    needs: [preflight, deploy-app-prod]
+    if: ${{ !cancelled() && needs.deploy-app-prod.result == 'failure' }}
+    uses: ./.github/workflows/deploy-app.yaml
+    with:
+      environment: prod
+      sha: ${{ needs.preflight.outputs.prod_sha }}
+      dry_run: ${{ github.event.inputs.dry_run == 'true' }}
+
   deploy-notify-prod:
     name: Deploy notify (prod)
     needs: [preflight, promote]
@@ -202,35 +222,37 @@ jobs:
   # Rollback jobs - revert successful deploys if any deploy fails
   rollback-app:
     name: Rollback app
-    needs: [preflight, deploy-app, deploy-app-prod, deploy-notify, deploy-notify-prod]
+    needs: [preflight, deploy-app, deploy-app-retry-1, deploy-app-prod, deploy-app-prod-retry-1, deploy-notify, deploy-notify-prod]
     if: |
       always() &&
       needs.preflight.outputs.rollback_on_failure == 'true' &&
       needs.preflight.outputs.rollback_sha != '' &&
-      needs.deploy-app.result == 'success' &&
-      (needs.deploy-app.result == 'failure' || needs.deploy-app-prod.result == 'failure' || needs.deploy-notify.result == 'failure' || needs.deploy-notify-prod.result == 'failure')
+      (needs.deploy-app.result == 'success' || needs.deploy-app-retry-1.result == 'success') &&
+      ((needs.deploy-app.result == 'failure' && !(needs.deploy-app-retry-1.result == 'success')) || (needs.deploy-app-prod.result == 'failure' && !(needs.deploy-app-prod-retry-1.result == 'success')) || needs.deploy-notify.result == 'failure' || needs.deploy-notify-prod.result == 'failure')
     uses: ./.github/workflows/deploy-app.yaml
     with:
       environment: ${{ needs.preflight.outputs.target_env }}
       sha: ${{ needs.preflight.outputs.rollback_sha }}
+      dry_run: ${{ github.event.inputs.dry_run == 'true' }}
 
   rollback-notify:
     name: Rollback notify
-    needs: [preflight, deploy-app, deploy-app-prod, deploy-notify, deploy-notify-prod]
+    needs: [preflight, deploy-app, deploy-app-retry-1, deploy-app-prod, deploy-app-prod-retry-1, deploy-notify, deploy-notify-prod]
     if: |
       always() &&
       needs.preflight.outputs.rollback_on_failure == 'true' &&
       needs.preflight.outputs.rollback_sha != '' &&
       needs.deploy-notify.result == 'success' &&
-      (needs.deploy-app.result == 'failure' || needs.deploy-app-prod.result == 'failure' || needs.deploy-notify.result == 'failure' || needs.deploy-notify-prod.result == 'failure')
+      ((needs.deploy-app.result == 'failure' && !(needs.deploy-app-retry-1.result == 'success')) || (needs.deploy-app-prod.result == 'failure' && !(needs.deploy-app-prod-retry-1.result == 'success')) || needs.deploy-notify.result == 'failure' || needs.deploy-notify-prod.result == 'failure')
     uses: ./.github/workflows/deploy-notify.yaml
     with:
       environment: ${{ needs.preflight.outputs.target_env }}
       sha: ${{ needs.preflight.outputs.rollback_sha }}
+      dry_run: ${{ github.event.inputs.dry_run == 'true' }}
 
   finalize:
     name: Finalize
-    needs: [preflight, promote, deploy-app, deploy-notify, deploy-app-prod, deploy-notify-prod]
+    needs: [preflight, promote, deploy-app, deploy-app-retry-1, deploy-notify, deploy-app-prod, deploy-app-prod-retry-1, deploy-notify-prod]
     if: always() && needs.preflight.result == 'success'
     runs-on: ubuntu-latest
     permissions:
@@ -241,10 +263,10 @@ jobs:
         with:
           fetch-depth: 0
       - name: Setup CLI
-        uses: stablekernel/cascade/.github/actions/setup-cli@v1.1.4-rc.6
+        uses: stablekernel/cascade/.github/actions/setup-cli@v1.2.0-rc.0
         with:
           token: ${{ secrets.CASCADE_STATE_TOKEN }}
-          version: v1.1.4-rc.6
+          version: v1.2.0-rc.0
       - name: Generate Changelog
         id: changelog
         env:
@@ -360,7 +382,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.CASCADE_STATE_TOKEN }}
           PROMOTION_RESULT: ${{ needs.preflight.outputs.promotion_result }}
           DEPLOYS_TO_RUN: ${{ needs.preflight.outputs.deploys_to_run }}
-          DEPLOY_RESULT_APP: ${{ needs.deploy-app.result }}
+          DEPLOY_RESULT_APP: ${{ (contains(fromJSON('["failure", "cancelled"]'), needs.deploy-app.result) && !(needs.deploy-app-retry-1.result == 'success')) && 'failure' || (needs.deploy-app.result == 'success' || needs.deploy-app-retry-1.result == 'success') && 'success' || 'skipped' }}
           DEPLOY_RESULT_NOTIFY: ${{ needs.deploy-notify.result }}
         run: |
           cascade promote finalize \
