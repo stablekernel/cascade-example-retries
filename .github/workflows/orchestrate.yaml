@@ -51,10 +51,10 @@ jobs:
         with:
           fetch-depth: 0
       - name: Setup CLI
-        uses: stablekernel/cascade/.github/actions/setup-cli@v1.2.4-rc.0
+        uses: stablekernel/cascade/.github/actions/setup-cli@v1.3.0-rc.0
         with:
           token: ${{ secrets.CASCADE_STATE_TOKEN }}
-          version: v1.2.4-rc.0
+          version: v1.3.0-rc.0
       - name: Run Setup
         id: setup
         env:
@@ -152,10 +152,10 @@ jobs:
             echo "_No outputs produced_" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Setup CLI
-        uses: stablekernel/cascade/.github/actions/setup-cli@v1.2.4-rc.0
+        uses: stablekernel/cascade/.github/actions/setup-cli@v1.3.0-rc.0
         with:
           token: ${{ secrets.CASCADE_STATE_TOKEN }}
-          version: v1.2.4-rc.0
+          version: v1.3.0-rc.0
       - name: Generate Changelog
         id: changelog
         env:
@@ -188,8 +188,9 @@ jobs:
           VERSION: ${{ needs.setup.outputs.version }}
           DRY_RUN: ${{ github.event.inputs.dry_run == 'true' }}
           ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
-          APP_RESULT: ${{ (needs.deploy-app.result == 'success' || needs.deploy-app-retry-1.result == 'success') && 'success' || 'failure' }}
-          NOTIFY_RESULT: ${{ needs.deploy-notify.result }}
+          DEPLOY_RESULT_APP: ${{ (needs.deploy-app.result == 'success' || needs.deploy-app-retry-1.result == 'success') && 'success' || 'failure' }}
+          DEPLOY_RESULT_NOTIFY: ${{ needs.deploy-notify.result }}
+          BUILD_RESULT_BUILD: ${{ needs.build-build.result }}
           BUILD_ARTIFACT_BUILD: ${{ needs.build-build.outputs.artifact_id }}
         run: |
           MANIFEST_FILE=".github/manifest.yaml"
@@ -210,19 +211,24 @@ jobs:
             yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.version = \"$VERSION\"" "$MANIFEST_FILE"
             yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.committed_at = \"$TIMESTAMP\"" "$MANIFEST_FILE"
             yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.committed_by = \"${{ github.actor }}\"" "$MANIFEST_FILE"
-            if [[ "$APP_RESULT" == "success" ]]; then
+            if [[ "$DEPLOY_RESULT_APP" == "success" ]]; then
               yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.deploys.app.sha = \"$HEAD_SHA\"" "$MANIFEST_FILE"
               yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.deploys.app.deployed_at = \"$TIMESTAMP\"" "$MANIFEST_FILE"
               yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.deploys.app.deployed_by = \"${{ github.actor }}\"" "$MANIFEST_FILE"
             fi
-            if [[ "$NOTIFY_RESULT" == "success" ]]; then
+            if [[ "$DEPLOY_RESULT_NOTIFY" == "success" ]]; then
               yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.deploys.notify.sha = \"$HEAD_SHA\"" "$MANIFEST_FILE"
               yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.deploys.notify.deployed_at = \"$TIMESTAMP\"" "$MANIFEST_FILE"
               yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.deploys.notify.deployed_by = \"${{ github.actor }}\"" "$MANIFEST_FILE"
             fi
-            if [[ -n "$BUILD_ARTIFACT_BUILD" ]]; then
+            if [[ "$BUILD_RESULT_BUILD" == "success" ]]; then
               yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.builds.build.sha = \"$HEAD_SHA\"" "$MANIFEST_FILE"
-              yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.builds.build.artifact_id = \"$BUILD_ARTIFACT_BUILD\"" "$MANIFEST_FILE"
+              yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.builds.build.successful_sha = \"$HEAD_SHA\"" "$MANIFEST_FILE"
+              if [[ -n "${BUILD_ARTIFACT_BUILD:-}" ]]; then
+                yq eval -i ".$MANIFEST_KEY.state.$ENVIRONMENT.builds.build.artifact_id = strenv(BUILD_ARTIFACT_BUILD)" "$MANIFEST_FILE"
+              else
+                yq eval -i "del(.$MANIFEST_KEY.state.$ENVIRONMENT.builds.build.artifact_id)" "$MANIFEST_FILE"
+              fi
             fi
           }
           
