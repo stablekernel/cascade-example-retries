@@ -3,8 +3,8 @@ ci:
   config:
     schema_version: 1
     trunk_branch: main
-    cli_version: v1.3.0-dryrun.247
-    cli_version_sha: c13e99d696b119d6416be6a856a4c3a23d5b5fda
+    cli_version: v1.3.0-rc.1
+    cli_version_sha: 8aeb4961ab2b736606465f4599d9cfb76a6337e3
     state_token: ${{ secrets.CASCADE_STATE_TOKEN }}
     manifest_file: .github/manifest.yaml
     manifest_key: ci
@@ -36,7 +36,7 @@ ci:
     prod: {}
     staging:
       sha: e6ab667f371194a4f0c699048251c402a488b25e
-      version: v0.1.0-rc.0
+      version: v1.3.0-rc.1
       committed_at: "2026-12-24T18:54:52Z"
       committed_by: joshua-temple
       builds:
